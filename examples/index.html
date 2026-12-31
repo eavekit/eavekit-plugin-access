@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多人后台示例</title>
+<style>
+  :root { color-scheme: light dark; --ground: light-dark(#f6f5f1, #16191b); --tile: light-dark(#fff, #1f2427); --ink: light-dark(#1f2a2e, #e8e6e1); --soft: light-dark(#5b666b, #a9b2b5); --line: light-dark(#d8d5cc, #3a4347) }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.6 system-ui, "Noto Sans CJK SC", "Microsoft YaHei", sans-serif }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 20px; border-bottom: 1px solid var(--line) }
+  header a { color: inherit; padding: 8px 4px; text-decoration: none } header a[aria-current] { font-weight: 700; border-bottom: 2px solid }
+  header select { font: inherit; min-height: 40px; margin-left: auto }
+  main { padding: 20px; box-sizing: border-box; max-width: 900px }
+</style>
+<script type="importmap">{ "imports": { "vue": "/npm/vue/dist/vue.runtime.esm-browser.prod.js", "eavekit-web": "/npm/eavekit-web/index.js" } }</script>
+<body>
+<div id="app"></div>
+<script type="module">
+import { createApp, h, reactive } from 'vue'
+import { createKit, definePlugin } from 'eavekit-web'
+import { createMe } from '/web/index.js'
+import access from '/web/page.js'
+
+const people = [[12, '张三'], [15, '李四'], [23, '王五'], [31, '赵六'], [47, '孙七']]
+const at = reactive({ who: Number(localStorage.who || 12), path: location.hash.slice(1), verified: false, turn: 0 })
+
+const send = async (method, path, body) => {
+  const got = await fetch(`/api${path}`, { method, headers: { 'x-key': `key-${at.who}`, 'content-type': 'application/json', ...at.verified && { 'x-verified': 'yes' } }, body: body && JSON.stringify(body) })
+  if (got.status === 428 && !at.verified) { at.verified = true; return send(method, path, body) } // 真的站点在这里弹出验证身份的框
+  const data = await got.json().catch(() => ({}))
+  if (got.status === 403 && path !== '/access/me') me.load().catch(() => {}) // 权限可能刚被收回，菜单跟着变
+  if (!got.ok) throw Object.assign(new Error(typeof data.detail === 'string' ? data.detail : '填写内容有误，请检查'), { status: got.status })
+  return data
+}
+const api = { get: (path, q = {}) => send('GET', `${path}?${new URLSearchParams(q)}`), post: (path, body) => send('POST', path, body ?? {}) }
+const me = createMe({ api }, { reactive })
+const host = { api, can: me.can, zone: 'Asia/Shanghai' }
+const Content = { render: () => h('div', [h('h2', '内容'), h('p', '第一篇'), me.can('content:edit') && h('button', '编辑'), me.can('content:remove') && h('button', '删除')]) }
+const content = definePlugin({ name: 'content', protocol: '0.1', blocks: [{ id: 'page', path: '/content', title: '内容', component: Content, fits: ['page'], perm: 'content:read' }] })
+const kit = createKit({ host, plugins: [content, access(host, { changed: () => me.load() })] })
+addEventListener('hashchange', () => { at.path = location.hash.slice(1) })
+
+createApp({
+  render() {
+    const pages = kit.arrange({}).filter(x => x.places.includes('page')).map(x => x.block), now = pages.find(b => b.path === at.path) ?? pages[0]
+    return [
+      h('header', [h('nav', pages.map(b => h('a', { key: b.key, href: `#${b.path}`, 'aria-current': b === now ? 'page' : null }, b.title))),
+        h('select', { value: at.who, 'aria-label': '切换用户', onChange: async e => { at.who = localStorage.who = Number(e.target.value); at.verified = false; me.clear(); await me.load(); at.turn++ } }, people.map(([id, name]) => h('option', { value: id }, `（模拟）${name}`)))]),
+      h('main', now ? h(now.component, { key: `${now.key} ${at.turn}`, place: 'page' }) : me.s.ready ? h('p', '没有权限。如需使用，请联系管理员') : h('p', '正在加载'))]
+  }
+}).mount('#app')
+me.load()
+</script>

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from eavekit import Kit, check
 
-from eavekit_example import Example
+from eavekit_access import Access
 
 ROOT = Path(__file__).parent.parent
 
@@ -19,10 +19,24 @@ def test_easy_to_maintain(lab):
 
 
 def test_same_version_everywhere():
-    here = Example.version
+    here = Access.version
     assert tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"] == f"{here}+eave"
     assert json.loads((ROOT / "web/package.json").read_text("utf-8"))["version"] == here
-    assert f"protocol: '{Example.protocol}'" in (ROOT / "web/index.js").read_text("utf-8")
+    assert f"protocol: '{Access.protocol}'" in (ROOT / "web/index.js").read_text("utf-8")
+
+
+def test_changelog():
+    """最新一段就是当前版本，每个版本都有更新内容、升级和回退三项。发布说明直接取这里的文字，徽标的数值也要一致。"""
+    parts = re.split(r"^## +", (ROOT / "CHANGELOG.md").read_text("utf-8"), flags=re.M)[1:]
+    assert re.match(rf"{re.escape(Access.version)} - (\d{{4}}-\d{{2}}-\d{{2}}|未发布)\n", parts[0])
+    for part in parts:
+        assert re.findall(r"^\*\*(.+)\*\*$", part, re.M) == ["更新内容", "升级", "回退"], part.splitlines()[0]
+    readme = (ROOT / "README.md").read_text("utf-8")
+    assert f"-{Access.version}-blue" in readme and f"### {Access.version}\n" in readme
+    told = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]
+    (kit,) = [re.match(r"eavekit>=(\d+\.\d+\.\d+)", d)[1] for d in told["dependencies"] if d.startswith("eavekit>=")]
+    assert f"框架-≥%20{kit}-blue" in readme and f"需要协议 {Access.protocol}、框架 {kit}，" in readme
+    assert f"Python-≥%20{told['requires-python'].removeprefix('>=')}-blue" in readme
 
 
 def test_web_package_has_every_file():
@@ -41,8 +55,8 @@ def test_web_package_has_every_file():
 
 def test_says_what_it_needs():
     """后台安装和打包时不运行代码就要读得到，所以这几样都得直接写成文字。"""
-    code = ast.parse((ROOT / "eavekit_example/__init__.py").read_text("utf-8")).body
-    (body,) = [c.body for c in code if isinstance(c, ast.ClassDef) and c.name == "Example"]
+    code = ast.parse((ROOT / "eavekit_access/__init__.py").read_text("utf-8")).body
+    (body,) = [c.body for c in code if isinstance(c, ast.ClassDef) and c.name == "Access"]
     told = {a.targets[0].id: a.value for a in body if isinstance(a, ast.Assign)}
     assert re.fullmatch(r"[\w.-]+/[\w.-]+", ast.literal_eval(told["project"]))
     assert all(ast.literal_eval(told[k]) for k in ("depends", "suggests", "essential") if k in told)
@@ -50,18 +64,18 @@ def test_says_what_it_needs():
 
 def test_numbers_have_limits():
     """数字设置都要有范围，不然设置页能存下让插件出错的值。"""
-    assert all(s.least is not None and s.most is not None for s in Example.settings if type(s.default) is int)
+    assert all(s.least is not None and s.most is not None for s in Access.settings if type(s.default) is int)
 
 
 def test_can_be_made_without_arguments():
     """以后要能在后台安装，创建时不能要参数。站点非传不可的，删掉这条，并在说明里写清楚。"""
-    assert Example().name == "example"
+    assert Access().name == "access"
 
 
 def test_can_be_found():
     """后台安装靠安装包里的入口点找到插件类。"""
-    here = [e for e in entry_points(group="eavekit.plugins") if e.name == Example.name]
-    assert [e.load() for e in here] == [Example]
+    here = [e for e in entry_points(group="eavekit.plugins") if e.name == Access.name]
+    assert [e.load() for e in here] == [Access]
 
 
 def test_upgrade_twice_and_stop_twice(lab):
@@ -69,4 +83,4 @@ def test_upgrade_twice_and_stop_twice(lab):
     lab.kit.check()
     lab.kit.stop()
     lab.kit.start()
-    assert Kit(lab.site, [Example()]).pending() == []
+    assert Kit(lab.site, [Access()]).pending() == []

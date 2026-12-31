@@ -1,28 +1,28 @@
 [project]
-name = "eavekit-example"
-version = "0.1.0+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
-description = "示例"
+name = "eavekit-access"
+version = "0.1.0+eave"  # 发版改这里、插件类里的 version、web/package.json、CHANGELOG.md 和 README.md 的升级记录、徽标，测试会核对
+description = "按角色管理用户权限，支持分级授权和操作日志，适合多人使用的后台"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = ["eavekit>=0.1.25,<0.2"]
+dependencies = ["eavekit>=0.1.29.dev1,<0.2"]  # dev1 是还没发布的 0.1.29，框架发版后改成 0.1.29
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.27", "psycopg[binary]>=3.2", "pymysql[rsa]>=1.1"]
 
 [project.entry-points."eavekit.plugins"]
-example = "eavekit_example:Example"
+access = "eavekit_access:Access"
 
 [build-system]
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["eavekit_example"]
+packages = ["eavekit_access"]
 
 [tool.setuptools.package-data]
-eavekit_example = ["icon.svg"]
+eavekit_access = ["icon.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -35,4 +35,4 @@ select = ["E", "F", "I", "B", "UP"]
 ignore = ["B008", "E731"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["eavekit_example"]
+known-first-party = ["eavekit_access"]
