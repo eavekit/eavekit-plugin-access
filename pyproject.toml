@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = ["eavekit>=0.1.29.dev1,<0.2"]  # dev1 是还没发布的 0.1.29，框架发版后改成 0.1.29
+dependencies = ["eavekit>=0.1.29,<0.2"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.27", "psycopg[binary]>=3.2", "pymysql[rsa]>=1.1"]
