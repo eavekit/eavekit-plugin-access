@@ -22,7 +22,7 @@ build-backend = "setuptools.build_meta"
 packages = ["eavekit_access"]
 
 [tool.setuptools.package-data]
-eavekit_access = ["icon.svg"]
+eavekit_access = ["icon.svg", "shots/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
