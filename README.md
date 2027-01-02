@@ -2,6 +2,8 @@
 
 # 权限
 
+简体中文 | [English](README.en.md)
+
 [![版本](https://img.shields.io/badge/版本-0.1.2-blue)](CHANGELOG.md)
 [![测试](https://github.com/eavekit/eavekit-plugin-access/actions/workflows/check.yml/badge.svg)](https://github.com/eavekit/eavekit-plugin-access/actions/workflows/check.yml)
 [![框架](https://img.shields.io/badge/框架-≥%200.1.32-blue)](https://github.com/eavekit/eavekit/releases)
