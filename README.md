@@ -2,9 +2,9 @@
 
 # 权限
 
-[![版本](https://img.shields.io/badge/版本-0.1.0-blue)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/版本-0.1.1-blue)](CHANGELOG.md)
 [![测试](https://github.com/eavekit/eavekit-plugin-access/actions/workflows/check.yml/badge.svg)](https://github.com/eavekit/eavekit-plugin-access/actions/workflows/check.yml)
-[![框架](https://img.shields.io/badge/框架-≥%200.1.29-blue)](https://github.com/eavekit/eavekit/releases)
+[![框架](https://img.shields.io/badge/框架-≥%200.1.32-blue)](https://github.com/eavekit/eavekit/releases)
 [![Python](https://img.shields.io/badge/Python-≥%203.12-blue)](https://www.python.org/downloads/)
 [![许可证](https://img.shields.io/badge/许可证-Apache--2.0-blue)](LICENSE)
 
@@ -17,6 +17,7 @@
 - 管理角色和分配角色本身也是权限，可以分给其他角色，由多人分工管理。
 - 菜单和按钮按权限显示，接口按权限拦截。
 - 更改立即生效，每次更改都验证身份并写入操作日志。
+- 界面支持简体中文和英文。
 
 不支持：部门、岗位、数据范围、菜单管理、为单个用户单独授权，以及添加用户和修改密码。用户由站点或登录插件管理。
 
@@ -48,7 +49,7 @@
 
 ## 安装和开关
 
-需要协议 0.1、框架 0.1.29，支持 SQLite、PostgreSQL、MySQL 和 MariaDB。站点需要提供 `people`（查询用户）和 `step_up`（重新验证身份），并有操作日志：安装安全防护插件，或由站点实现 `Host.audit`。缺少时无法启动。
+需要协议 0.1、框架 0.1.32，支持 SQLite、PostgreSQL、MySQL 和 MariaDB。站点需要提供 `people`（查询用户）和 `step_up`（重新验证身份），并有操作日志：安装安全防护插件，或由站点实现 `Host.audit`。缺少时无法启动。
 
 完整的示例站点见 [`examples/many.py`](examples/many.py)，测试使用的就是它。
 
@@ -234,7 +235,7 @@ createKit({ host, plugins: [access(host, { changed: () => me.load() })] })
 
 ## 升级记录
 
-### 0.1.0
+### 0.1.1
 
 各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 

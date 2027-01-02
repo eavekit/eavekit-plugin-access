@@ -111,3 +111,27 @@ def test_cannot_be_skipped(tmp_path):
     with pytest.raises(Exception):  # noqa: B017 没有建表，读不到站长
         kit.start()
     site.engine().dispose()
+
+
+def test_in_english(world):
+    """角色、权限、报错和操作日志都能换成英文。站长这个角色存的是中文，显示时换。"""
+    world.site.languages = ("zh-CN", "en")
+    en, mine = {"accept-language": "en"}, world.client(OWNER)
+    page = mine.get("/api/access/roles", headers=en).json()
+    assert page["items"][0]["name"] == "Owner" and page["items"][0]["why"] == "Built-in role with every permission. It can't be changed"
+    assert "Access Control" in [g["title"] for g in page["groups"]] and mine.get("/api/access/roles").json()["items"][0]["name"] == "站长"
+    body = {"version": world.version(), "note": "", "active": True, "perms": []}
+    assert mine.post("/api/access/roles", json=body | {"name": " "}, headers=en).json()["detail"] == "Enter a name"
+    for name in ("站长", "Owner"):
+        assert mine.post("/api/access/roles", json=body | {"name": name}).status_code == 409
+    with world.site.session() as db:
+        _, note = world.access.save_role(db, OWNER, world.version(), None, "x", "", True, ["content:read", "content:edit"])
+        assert (note.action.to("en"), note.detail.to("en"), note.detail) == ("Added role", "added content:edit, content:read", "添加 content:edit、content:read")
+        _, note = world.access.save_role(db, OWNER, world.access.version(db), _, "y", "", False, ["content:read"])
+        assert note.detail.to("en") == "removed content:edit; previously named x; disabled"
+
+
+def test_a_role_already_named_owner(world):
+    """以前就叫 Owner 的角色，不改名就照样能编辑。"""
+    id = world.role("Owner", "content:read")
+    assert world.edit(OWNER, id, "content:read", name="Owner", note="新").status_code == 200

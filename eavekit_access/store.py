@@ -8,7 +8,7 @@ from sqlalchemy import BigInteger, Boolean, Column, Index, Integer, MetaData, St
 LONGEST = 40  # 角色名称最多几个字
 NOTE = 200
 KEY = 128
-OWNER = "站长"
+OWNER = "站长"  # i18n: 存下来的值，显示时换
 
 meta = MetaData()
 # 只有一行。谁要改，先占住它，所以改动总是一个接一个；version 每改一次加一，用来发现别人改过
