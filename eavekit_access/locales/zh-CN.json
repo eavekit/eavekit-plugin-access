@@ -4,6 +4,7 @@
   "perm.read": "查看角色和用户权限",
   "perm.roles": "管理角色",
   "perm.assign": "为用户分配角色",
+  "start.log": "权限插件需要操作日志：安装安全防护插件，或由站点实现 Host.audit",
   "owner": "站长",
   "site": "站点",
   "nobody": "没有可用的站长，请在服务器上运行命令“access owner 用户编号”指定",

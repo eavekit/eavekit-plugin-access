@@ -96,7 +96,8 @@ class Access(Plugin):
 
     def start(self):
         if not self.recorded():
-            raise KitError("权限插件需要操作日志：安装安全防护插件，或由站点实现 Host.audit", self.name)
+            why = T("start.log")
+            raise KitError(why, self.name)
         with self.kit.host.session() as db:
             if not self.service._owners(db):
                 log.warning(NOBODY)
