@@ -67,7 +67,7 @@ class Access(Plugin):
     about = "按角色管理用户权限，支持分级授权和操作日志，适合多人使用的后台"
     tags = ("安全", "用户")
     protocol = "0.1"
-    version = "0.1.1"
+    version = "0.1.2"
     project = "eavekit/eavekit-plugin-access"
     needs = ("people", "step_up")
     uses = ("safety",)

@@ -1,6 +1,6 @@
 [project]
 name = "eavekit-access"
-version = "0.1.1+eave"  # 发版改这里、插件类里的 version、web/package.json、CHANGELOG.md 和 README.md 的升级记录、徽标，测试会核对
+version = "0.1.2+eave"  # 发版改这里、插件类里的 version、web/package.json、CHANGELOG.md 和 README.md 的升级记录、徽标，测试会核对
 description = "按角色管理用户权限，支持分级授权和操作日志，适合多人使用的后台"
 readme = "README.md"
 requires-python = ">=3.12"
