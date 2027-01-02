@@ -2,7 +2,9 @@
 
 # 权限
 
-[![版本](https://img.shields.io/badge/版本-0.1.1-blue)](CHANGELOG.md)
+简体中文 | [English](README.en.md)
+
+[![版本](https://img.shields.io/badge/版本-0.1.2-blue)](CHANGELOG.md)
 [![测试](https://github.com/eavekit/eavekit-plugin-access/actions/workflows/check.yml/badge.svg)](https://github.com/eavekit/eavekit-plugin-access/actions/workflows/check.yml)
 [![框架](https://img.shields.io/badge/框架-≥%200.1.32-blue)](https://github.com/eavekit/eavekit/releases)
 [![Python](https://img.shields.io/badge/Python-≥%203.12-blue)](https://www.python.org/downloads/)
@@ -235,7 +237,7 @@ createKit({ host, plugins: [access(host, { changed: () => me.load() })] })
 
 ## 升级记录
 
-### 0.1.1
+### 0.1.2
 
 各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 

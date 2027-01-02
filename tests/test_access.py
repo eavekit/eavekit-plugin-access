@@ -2,7 +2,7 @@
 
 import pytest
 from conftest import EDITOR, NOBODY, OTHER, OWNER
-from eavekit import Kit, KitError, testing
+from eavekit import Kit, KitError, i18n, testing
 
 from eavekit_access import OWNER_ONLY, Access
 
@@ -89,8 +89,9 @@ def test_will_not_start_without_a_log(tmp_path):
     site = Silent(tmp_path, ("people", "step_up"))
     kit = Kit(site, [Access()])
     kit.prepare()
-    with pytest.raises(KitError, match="需要操作日志"):
+    with pytest.raises(KitError, match="需要操作日志") as e:
         kit.start()
+    assert i18n.local(e.value.args[0], "en").startswith("Access Control needs an audit log")
     site.engine().dispose()
 
 

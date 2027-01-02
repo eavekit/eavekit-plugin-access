@@ -67,7 +67,7 @@ class Access(Plugin):
     about = "按角色管理用户权限，支持分级授权和操作日志，适合多人使用的后台"
     tags = ("安全", "用户")
     protocol = "0.1"
-    version = "0.1.1"
+    version = "0.1.2"
     project = "eavekit/eavekit-plugin-access"
     needs = ("people", "step_up")
     uses = ("safety",)
@@ -96,7 +96,8 @@ class Access(Plugin):
 
     def start(self):
         if not self.recorded():
-            raise KitError("权限插件需要操作日志：安装安全防护插件，或由站点实现 Host.audit", self.name)
+            why = T("start.log")
+            raise KitError(why, self.name)
         with self.kit.host.session() as db:
             if not self.service._owners(db):
                 log.warning(NOBODY)

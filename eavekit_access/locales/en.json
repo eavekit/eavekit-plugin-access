@@ -4,6 +4,7 @@
   "perm.read": "View roles and user permissions",
   "perm.roles": "Manage roles",
   "perm.assign": "Assign roles to users",
+  "start.log": "Access Control needs an audit log. Install Safeguards, or have the site implement Host.audit",
   "owner": "Owner",
   "site": "Site",
   "nobody": "There is no active owner. Run “access owner <user ID>” on the server to set one",
