@@ -13,12 +13,12 @@ from eavekit import KitError, Permission, Refuse
 from sqlalchemy import and_, delete, func, insert, or_, select, update
 from sqlalchemy.orm import Session
 
-from .store import KEY, LONGEST, NOTE, OWNER, members, now_ms, perms, roles, state
+from .store import KEY, LONGEST, NOTE, members, now_ms, perms, roles, state
+from .text import T, every, join
 
 log = logging.getLogger("eavekit.access")
 READ, ROLES, ASSIGN = "access:read", "access:roles", "access:assign"
-STALE = "权限已被其他人更改，请重新加载后再编辑"
-LAST = "至少保留一名可用的站长。请先将其他用户设为站长"
+STALE, LAST = T("stale"), T("last")
 
 
 @dataclass(frozen=True)
@@ -74,38 +74,39 @@ class Eyes:
     def why_role(self, role: Full, mixed: Collection[int]) -> str:
         """不能改这个角色的原因，空的就是能改。mixed 是有用户同时还有更高角色的那些角色。"""
         if role.owner:
-            return "内置角色，拥有全部权限，不能更改"
+            return T("no.builtin")
         if self.owner:
             return ""
         if role.id in self.mine:
-            return "不能更改自己所在的角色"
+            return T("no.mine")
         if role.id in self.high:
-            return "该角色包含你没有的权限，无法更改"
-        return "该角色的用户中有人权限超出你的范围，无法更改" if role.id in mixed else ""
+            return T("no.high")
+        return T("no.mixed") if role.id in mixed else ""
 
     def why_user(self, id: int, has: Collection[int]) -> str:
         if self.owner:
             return ""
         if id == self.id:
-            return "不能更改自己的角色"
-        return "该用户拥有你没有的权限，无法更改" if self.high & set(has) else ""
+            return T("no.self")
+        return T("no.user.high") if self.high & set(has) else ""
 
     def why_grant(self, role: Full) -> str:
         """不能把这个角色给人、也不能从别人那里移除的原因。"""
         if role.id not in self.high:
             return ""
-        return "仅站长可以设置站长" if role.owner else "该角色包含你没有的权限"
+        return T("no.owner") if role.owner else T("no.grant")
 
 
 def _text(value: str, longest: int, what: str) -> str:
     value = value.strip()
     if len(value) > longest or not value.isprintable():
-        raise Refuse(f"{what}最多 {longest} 个字，不能包含换行和控制字符", 422)
+        raise Refuse(T("long", what=what, most=longest), 422)
     return value
 
 
-def _list(names: Iterable[str]) -> str:
-    return "、".join(sorted(names))
+def _called(row: Any) -> str:
+    """角色的名称。站长这个角色的能换语言。"""
+    return T("owner") if row.owner else row.name
 
 
 class Service:
@@ -153,7 +154,7 @@ class Service:
         return self._active(db, got)
 
     def roles(self, db: Session) -> list[Role]:
-        return [Role(r.id, r.name, r.owner, r.active) for r in db.execute(select(roles).order_by(roles.c.owner.desc(), roles.c.id))]
+        return [Role(r.id, _called(r), r.owner, r.active) for r in db.execute(select(roles).order_by(roles.c.owner.desc(), roles.c.id))]
 
     def in_role(self, db: Session, role: int) -> list[int]:
         """这个角色里没停用的人。角色停用了就是没有人。"""
@@ -203,7 +204,8 @@ class Service:
         has: dict[int, set[str]] = {}
         for r in db.execute(select(perms)):
             has.setdefault(r.role_id, set()).add(r.perm)
-        every = {r.id: Full(r.id, r.name, r.note, r.owner, r.active, frozenset(has.get(r.id, ()))) for r in db.execute(select(roles).order_by(roles.c.owner.desc(), roles.c.id))}
+        rows = db.execute(select(roles).order_by(roles.c.owner.desc(), roles.c.id))
+        every = {r.id: Full(r.id, _called(r), r.note, r.owner, r.active, frozenset(has.get(r.id, ()))) for r in rows}
         mine = frozenset(self._roles_of(db, [id])[id] & set(every))
         if any(every[r].owner and every[r].active for r in mine):
             return Eyes(id, True, frozenset(self.declared), mine, every)
@@ -253,14 +255,14 @@ class Service:
         now = self._turn(db)
         eyes = self.eyes(db, who)
         if need not in eyes.perms or not self._active(db, [who]):
-            raise Refuse("没有权限，你的权限可能已被更改", 403)
+            raise Refuse(T("no.may"), 403)
         if version != now:
             raise Refuse(STALE, 409)
         return eyes
 
     def _role(self, db: Session, eyes: Eyes, id: int) -> Full:
         if (role := eyes.all.get(id)) is None:
-            raise Refuse("没有这个角色", 404)
+            raise Refuse(T("no.role"), 404)
         if why := eyes.why_role(role, self.mixed(db, eyes)):
             raise Refuse(why, 403)
         return role
@@ -268,19 +270,19 @@ class Service:
     def save_role(self, db: Session, who: int, version: int, id: int | None, name: str, note: str, active: bool, keys: Collection[str]) -> tuple[int, Note | None]:
         """添加（id 是 None）或编辑一个角色。返回它的编号，和要记的一条。"""
         eyes = self._start(db, who, ROLES, version)
-        name, note, new = _text(name, LONGEST, "名称"), _text(note, NOTE, "说明"), frozenset(keys)
+        name, note, new = _text(name, LONGEST, T("field.name")), _text(note, NOTE, T("field.note")), frozenset(keys)
         if not name:
-            raise Refuse("名称不能为空", 422)
+            raise Refuse(T("no.name"), 422)
         old = self._role(db, eyes, id) if id is not None else None
         had = old.perms if old else frozenset()
-        if name == OWNER or any(r.name == name and r.id != id for r in eyes.all.values()):
-            raise Refuse("已有同名的角色", 409)
+        if (not old or name != old.name) and name in every(T("owner")) or any(r.name == name and r.id != id for r in eyes.all.values()):
+            raise Refuse(T("same"), 409)
         if never := new & set(self.owner_only):
-            raise Refuse(f"仅限站长，不能授予角色：{_list(never)}", 403)
+            raise Refuse(T("never", keys=sorted(never)), 403)
         if unknown := [k for k in new - had if k not in self.declared or len(k) > KEY]:
-            raise Refuse(f"没有这项权限：{_list(unknown)[:200]}", 422)
+            raise Refuse(T("unknown", keys=[k[:60] for k in sorted(unknown)[:5]]), 422)
         if beyond := new - had - eyes.perms:
-            raise Refuse(f"只能授予自己拥有的权限：{_list(beyond)}", 403)
+            raise Refuse(T("beyond", keys=sorted(beyond)), 403)
         row, now = {"name": name, "note": note, "active": active}, now_ms()
         if old and new == had and row == {k: getattr(old, k) for k in row}:
             return old.id, None
@@ -293,19 +295,20 @@ class Service:
         if more := new - had:
             db.execute(insert(perms), [{"role_id": id, "perm": k} for k in sorted(more)])
         self._bump(db)
-        said = [f"添加 {_list(more)}" if more else "", f"移除 {_list(lost)}" if lost else ""]
+        said = [T("said.more", what=sorted(more)) if more else "", T("said.lost", what=sorted(lost)) if lost else ""]
         if old:
-            said += [f"原名称 {old.name}" if old.name != name else "", ("启用" if active else "停用") if old.active != active else "", "更改说明" if old.note != note else ""]
-        return id, Note(("更改角色权限" if more or lost else "编辑角色") if old else "添加角色", name, "；".join(x for x in said if x))
+            said += [T("said.name", name=old.name) if old.name != name else "", (T("said.on") if active else T("said.off")) if old.active != active else "",
+                     T("said.note") if old.note != note else ""]
+        return id, Note((T("log.perms") if more or lost else T("log.edit")) if old else T("log.add"), name, join(said, T("semi")))
 
     def remove_role(self, db: Session, who: int, version: int, id: int) -> Note:
         role = self._role(db, self._start(db, who, ROLES, version), id)
         if n := db.scalar(select(func.count()).select_from(members).where(members.c.role_id == id)):
-            raise Refuse(f"该角色仍有 {n} 名用户，无法删除。请先更改这些用户的角色", 409)
+            raise Refuse(T("used", n=n), 409)
         db.execute(delete(perms).where(perms.c.role_id == id))
         db.execute(delete(roles).where(roles.c.id == id))
         self._bump(db)
-        return Note("删除角色", role.name, f"原有权限 {_list(role.perms)}" if role.perms else "")
+        return Note(T("log.remove"), role.name, T("said.had", what=sorted(role.perms)) if role.perms else "")
 
     def set_roles(self, db: Session, who: int, version: int, user: int, wanted: Collection[int]) -> Note | None:
         """把一个用户的角色换成这几个。"""
@@ -314,13 +317,13 @@ class Service:
         if why := eyes.why_user(user, had):
             raise Refuse(why, 403)
         if new - set(eyes.all):
-            raise Refuse("没有这个角色", 404)
+            raise Refuse(T("no.role"), 404)
         more, lost = new - had, had - new
         if more and user not in self.kit.host.people(db, [user]):
-            raise Refuse("没有这个用户", 404)
+            raise Refuse(T("no.user"), 404)
         for id in (more | lost) & set(eyes.all):
             if why := eyes.why_grant(eyes.all[id]):
-                raise Refuse(f"无法更改角色“{eyes.all[id].name}”：{why}", 403)
+                raise Refuse(T("no.change", name=eyes.all[id].name, why=why), 403)
         if not more and not lost:
             return None
         if lost:
@@ -332,16 +335,16 @@ class Service:
         self._bump(db)
         self._tell(db, [user])
 
-        def names(ids: Iterable[int]) -> str:
-            return _list(eyes.all[i].name if i in eyes.all else f"已删除的角色 {i}" for i in ids)
+        def names(ids: Iterable[int]) -> list[str]:
+            return sorted(eyes.all[i].name if i in eyes.all else T("gone.role", id=i) for i in ids)
 
-        return Note("更改用户角色", f"用户 {user}", "；".join(x for x in (f"添加 {names(more)}" if more else "", f"移除 {names(lost)}" if lost else "") if x))
+        return Note(T("log.assign"), T("log.user", id=user), join([T("said.more", what=names(more)) if more else "", T("said.lost", what=names(lost)) if lost else ""], T("semi")))
 
     def make_owner(self, db: Session, user: int) -> Note | None:
         """服务器上的命令用，不看是谁在操作。已经是站长的返回空。"""
         self._turn(db)
         if not self._active(db, [user]):
-            raise Refuse(f"没有用户 {user}，或该用户已停用", 404)
+            raise Refuse(T("no.active", id=user), 404)
         top = db.scalar(select(roles.c.id).where(roles.c.owner))
         if user in self._owners(db):
             return None
@@ -350,4 +353,4 @@ class Service:
             db.execute(insert(members).values(user_id=user, role_id=top))
         self._bump(db)
         self._tell(db, [user])
-        return Note("更改用户角色", f"用户 {user}", f"添加 {OWNER}，通过服务器命令")
+        return Note(T("log.assign"), T("log.user", id=user), T("said.command", name=T("owner")))

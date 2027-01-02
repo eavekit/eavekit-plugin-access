@@ -4,33 +4,34 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Any
 
-from eavekit import Command, Host, KitError, Migration, Permission, Plugin, Refuse
+from eavekit import Command, Host, KitError, Migration, Permission, Plugin, Refuse, i18n
 from fastapi import APIRouter, HTTPException, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import store
 from .service import ASSIGN, READ, ROLES, Eyes, Grants, Note, Role, Service
+from .text import T
 
 __all__ = ["Access", "Grants", "Role"]
 log = logging.getLogger("eavekit.access")
 PAGE = 50
-NOBODY = "没有可用的站长，请在服务器上运行命令“access owner 用户编号”指定"
+NOBODY = T("nobody")
 
 # 有了就约等于站长的，只有站长能有，不能分给别的角色。站点可以再加，不能减
 OWNER_ONLY = {
-    "manager:install": "可安装插件，等于能在服务器上运行代码",
-    "manager:use": "可停用其他插件，包括起防护作用的",
+    "manager:install": T("only.install"),
+    "manager:use": T("only.use"),
 }
 # 能分给别的角色，勾选时说明后果。站点可以再加，也可以换说法
 SENSITIVE = {
-    ROLES: "可更改角色，并授予自己拥有的权限",
-    ASSIGN: "可将自己拥有的权限授予其他用户",
-    "login:manage": "可添加、停用和删除用户",
-    "login:reset": "可清除他人的登录方式，并可借此以对方身份登录",
-    "security:address": "可查看访问者的完整 IP 地址",
-    "deploy:manage": "可更换对外的网站",
-    "backup:run": "可执行备份",
-    "files:restricted": "可查看受限文件夹中的文件",
+    ROLES: T("why.roles"),
+    ASSIGN: T("why.assign"),
+    "login:manage": T("why.login"),
+    "login:reset": T("why.reset"),
+    "security:address": T("why.address"),
+    "deploy:manage": T("why.deploy"),
+    "backup:run": T("why.backup"),
+    "files:restricted": T("why.files"),
 }
 
 Id = Annotated[int, Path(ge=1, le=2**63 - 1)]
@@ -66,7 +67,7 @@ class Access(Plugin):
     about = "按角色管理用户权限，支持分级授权和操作日志，适合多人使用的后台"
     tags = ("安全", "用户")
     protocol = "0.1"
-    version = "0.1.0"
+    version = "0.1.1"
     project = "eavekit/eavekit-plugin-access"
     needs = ("people", "step_up")
     uses = ("safety",)
@@ -75,9 +76,10 @@ class Access(Plugin):
     essential = True  # 它坏了不能照常开门
     metadata = store.meta
     migrations = (Migration("begin", store.begin, new_site=True),)
-    permissions = (Permission(READ, "查看角色和用户权限", "权限"), Permission(ROLES, "管理角色", "权限"), Permission(ASSIGN, "为用户分配角色", "权限"))
+    permissions = (Permission(READ, T("perm.read"), T("plugin.title")), Permission(ROLES, T("perm.roles"), T("plugin.title")),
+                   Permission(ASSIGN, T("perm.assign"), T("plugin.title")))
     slots = {"monitor.checks": "checks"}
-    commands = (Command("owner", "将一名用户设为站长", "make_owner", "owner_options"),)
+    commands = (Command("owner", "将一名用户设为站长", "make_owner", "owner_options"),)  # i18n: 服务器命令
 
     def __init__(self, permissions: Sequence[Permission] = (), owner_only: Mapping[str, str] | None = None, sensitive: Mapping[str, str] | None = None) -> None:
         """三样都可以不给。permissions 是站点自己的权限，写了才能分给角色；owner_only 和 sensitive 写成 {键: 原因}，加到内置的名单里。"""
@@ -109,11 +111,11 @@ class Access(Plugin):
     # ---------------- 命令 ----------------
 
     def owner_options(self, parser):
-        parser.add_argument("user", type=int, help="用户编号")
+        parser.add_argument("user", type=int, help="用户编号")  # i18n: 服务器命令
 
     def make_owner(self, args) -> int:
         if not self.recorded():
-            print("没有操作日志，未做更改")
+            print("没有操作日志，未做更改")  # i18n: 服务器命令
             return 1
         with self.kit.host.session() as db:
             try:
@@ -124,7 +126,7 @@ class Access(Plugin):
             if done:
                 self.kit.host.audit(db, None, done.action, done.target, done.detail)
                 db.commit()
-        print(f"用户 {args.user} 已设为站长" if done else f"用户 {args.user} 已经是站长")
+        print(f"用户 {args.user} 已设为站长" if done else f"用户 {args.user} 已经是站长")  # i18n: 服务器命令
         return 0
 
     # ---------------- 接口 ----------------
@@ -133,7 +135,7 @@ class Access(Plugin):
         """改动都走这里：验证身份，结束认人时的事务，轮到自己再核对和改，和操作日志一起提交。"""
         host, who = self.kit.host, me.id
         if not self.recorded():
-            raise HTTPException(503, "操作日志不可用，暂时无法更改权限")
+            raise HTTPException(503, i18n.local(T("no.log")))
         host.step_up(db, request, me, what)
         db.commit()
         got = do(who)
@@ -148,12 +150,12 @@ class Access(Plugin):
         own, out = {x.key for x in type(self).permissions}, {}
         for p in self.kit.plugins:
             for x in p.permissions:
-                group = (x.group or "站点") if p is self and x.key not in own else p.title or p.name
+                group = (x.group or T("site")) if p is self and x.key not in own else i18n.about(p)[0] or p.name
                 level = "owner" if x.key in self.owner_only else "sensitive" if x.key in self.sensitive else ""
                 out.setdefault(group, []).append({
                     "key": x.key, "name": x.name, "level": level, "why": self.owner_only.get(x.key) or self.sensitive.get(x.key, ""),
                     "mine": x.key in eyes.perms, "used": x.key in used})
-        return [{"title": k, "items": v} for k, v in out.items()]
+        return i18n.local([{"title": k, "items": v} for k, v in out.items()])
 
     def users(self, db, me, ids: list[int], people: Mapping[int, Any], version: int, more: bool, listed: bool) -> dict:
         has, eyes = self.service._roles_of(db, ids), self.service.eyes(db, me.id)
@@ -162,7 +164,7 @@ class Access(Plugin):
             p, why = people.get(i), eyes.why_user(i, has[i])
             items.append({"id": i, "name": p.name if p else "", "active": bool(p and p.active), "gone": p is None, "roles": sorted(has[i]),
                           "can": may and not why, "why": why if may else ""})
-        return {"version": version, "more": more, "listed": listed, "items": items}
+        return i18n.local({"version": version, "more": more, "listed": listed, "items": items})
 
     def routers(self):
         host, service = self.kit.host, self.service
@@ -185,22 +187,22 @@ class Access(Plugin):
                     "perms": sorted(k for k in r.perms if k in known and k not in self.owner_only), "lost": sorted(k for k in r.perms if k not in known),
                     "can": may and not why, "why": why if may or r.owner else "", "give": give and not stop, "stop": stop})
             return {"version": version, "me": {"id": me.id, "owner": eyes.owner, "roles": may, "assign": give},
-                    "groups": self.catalog(eyes, {k for r in eyes.all.values() for k in r.perms}), "items": items}
+                    "groups": self.catalog(eyes, {k for r in eyes.all.values() for k in r.perms}), "items": i18n.local(items)}
 
         @api.post("/roles")
         def add(body: RoleIn, request: Request, me=host.user(ROLES), db=host.db()):
             """添加角色"""
-            return {"id": self.change(db, request, me, "添加角色", lambda who: service.save_role(db, who, body.version, None, body.name, body.note, body.active, body.perms))[0]}
+            return {"id": self.change(db, request, me, T("act.add"), lambda who: service.save_role(db, who, body.version, None, body.name, body.note, body.active, body.perms))[0]}
 
         @api.post("/roles/{id}")
         def edit(id: Id, body: RoleIn, request: Request, me=host.user(ROLES), db=host.db()):
             """编辑角色，启用或停用也用它"""
-            return {"id": self.change(db, request, me, "编辑角色", lambda who: service.save_role(db, who, body.version, id, body.name, body.note, body.active, body.perms))[0]}
+            return {"id": self.change(db, request, me, T("act.edit"), lambda who: service.save_role(db, who, body.version, id, body.name, body.note, body.active, body.perms))[0]}
 
         @api.post("/roles/{id}/remove")
         def remove(id: Id, body: In, request: Request, me=host.user(ROLES), db=host.db()):
             """删除角色，还有用户的不能删除"""
-            self.change(db, request, me, "删除角色", lambda who: service.remove_role(db, who, body.version, id))
+            self.change(db, request, me, T("act.remove"), lambda who: service.remove_role(db, who, body.version, id))
             return {"ok": True}
 
         @api.get("/users")
@@ -226,7 +228,7 @@ class Access(Plugin):
         @api.post("/users/{id}")
         def assign(id: Id, body: UserIn, request: Request, me=host.user(ASSIGN), db=host.db()):
             """设置一个用户的角色"""
-            self.change(db, request, me, "更改用户角色", lambda who: service.set_roles(db, who, body.version, id, body.roles))
+            self.change(db, request, me, T("act.assign"), lambda who: service.set_roles(db, who, body.version, id, body.roles))
             return {"ok": True}
 
         return [api]
